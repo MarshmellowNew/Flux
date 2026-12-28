@@ -266,50 +266,70 @@ export async function pipedAudio(videoId) {
 export async function findFull(t) {
   const query = `${t.artist} ${t.title}`;
   const norm = s => (s || '').toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, '');
+  const log = (msg) => {
+    console.log(`[findFull] ${msg}`);
+    toast(`[findFull] ${msg}`);
+  };
 
-  // 1. JioSaavn — полные треки, работает без CORS
+  // 1. JioSaavn
+  log(`Ищу Saavn: "${query}"`);
   try {
     const list = await saavnSearch(query);
+    log(`Saavn: найдено ${list.length} треков`);
     if (list.length) {
       const hit = list.find(x => norm(x.title) === norm(t.title) && norm(x.artist) === norm(t.artist));
-      if (hit && hit.audioUrl) return hit;
-      // Если точного совпадения нет — берём первое с похожим названием
+      if (hit && hit.audioUrl) { log(`Saavn: точное совпадение ✓`); return hit; }
       const close = list.find(x => norm(x.title).includes(norm(t.title)) || norm(t.title).includes(norm(x.title)));
-      if (close && close.audioUrl) return close;
+      if (close && close.audioUrl) { log(`Saavn: близкое совпадение`); return close; }
+      log(`Saavn: нет совпадений`);
+    } else {
+      log(`Saavn: пусто`);
     }
   } catch (e) {
-    console.warn('Saavn search failed:', e);
+    log(`Saavn ошибка: ${e.message}`);
   }
 
-  // 2. Piped (YouTube Music) — огромная библиотека
+  // 2. Piped
+  log(`Ищу Piped: "${query}"`);
   try {
     const list = await pipedSearch(query);
+    log(`Piped: найдено ${list.length} треков`);
     if (list.length) {
-      const hit = list.find(x => norm(x.title) === norm(t.title) && norm(x.artist) === norm(x.artist));
+      const hit = list.find(x => norm(x.title) === norm(t.title) && norm(x.artist) === norm(t.artist));
       if (hit) {
         const url = await pipedAudio(hit.pipedVideoId);
-        if (url) return { ...hit, audioUrl: url, duration: hit.duration || t.duration };
+        if (url) { log(`Piped: точное совпадение ✓`); return { ...hit, audioUrl: url, duration: hit.duration || t.duration }; }
       }
       const close = list.find(x => norm(x.title).includes(norm(t.title)));
       if (close) {
         const url = await pipedAudio(close.pipedVideoId);
-        if (url) return { ...close, audioUrl: url, duration: close.duration || t.duration };
+        if (url) { log(`Piped: близкое совпадение`); return { ...close, audioUrl: url, duration: close.duration || t.duration }; }
       }
+      log(`Piped: нет совпадений`);
+    } else {
+      log(`Piped: пусто`);
     }
   } catch (e) {
-    console.warn('Piped search failed:', e);
+    log(`Piped ошибка: ${e.message}`);
   }
 
-  // 3. Audius — как раньше
+  // 3. Audius
+  log(`Ищу Audius: "${query}"`);
   try {
     const list = await audiusSearch(query);
+    log(`Audius: найдено ${list.length} треков`);
     if (list.length) {
-      return list.find(x => norm(x.title) === norm(t.title) && norm(x.artist) === norm(t.artist));
+      const hit = list.find(x => norm(x.title) === norm(t.title) && norm(x.artist) === norm(t.artist));
+      if (hit) { log(`Audius: точное совпадение ✓`); return hit; }
+      log(`Audius: нет совпадений`);
+    } else {
+      log(`Audius: пусто`);
     }
   } catch (e) {
-    console.warn('Audius search failed:', e);
+    log(`Audius ошибка: ${e.message}`);
   }
 
+  log(`Ничего не найдено`);
   return null;
 }
 
@@ -324,7 +344,7 @@ export function parseLRC(text) {
 }
 
 export async function lyrics(t) {
-  // 1. Пробуем LRCLIB (синхронизированные тексты)
+  // 1. LRCLIB (синхронизированные тексты)
   try {
     const list = await json(`https://lrclib.net/api/search?artist_name=${q(t.artist)}&track_name=${q(t.title)}`);
     const close = x => !t.duration || Math.abs(x.duration - t.duration) < 4;
@@ -335,7 +355,7 @@ export async function lyrics(t) {
     }
   } catch {}
 
-  // 2. Fallback на Musixmatch (через неофициальный API)
+  // 2. Musixmatch (неофициальный API, без CORS)
   try {
     const searchUrl = `https://apic-desktop.musixmatch.com/ws/1.1/macros.search?q_artist=${q(t.artist)}&q_track=${q(t.title)}&format=json`;
     const d = await json(searchUrl);
@@ -346,6 +366,12 @@ export async function lyrics(t) {
       const text = l?.message?.body?.lyrics?.lyrics_body;
       if (text) return { plain: text.replace(/\n\*\*\*\*\*\*/g, '') };
     }
+  } catch {}
+
+  // 3. Lyrics.ovh (простой API, часто падает)
+  try {
+    const d = await json(`https://api.lyrics.ovh/v1/${q(t.artist)}/${q(t.title)}`);
+    if (d.lyrics) return { plain: d.lyrics };
   } catch {}
 
   return null;

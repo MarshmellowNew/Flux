@@ -68,7 +68,7 @@ export class AudioEngine extends EventTarget {
     if (t?.source !== 'preview') return;
     const same = s => s.toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, '');
 
-    // 1. Ваш сервер Navidrome
+    // 1. Navidrome
     const mine = (await nav.search(t.title).catch(() => []))
       .find(x => same(x.title) === same(t.title) && same(x.artist) === same(t.artist));
     if (mine) {
@@ -76,26 +76,26 @@ export class AudioEngine extends EventTarget {
       return;
     }
 
-    // 2. Ищем полный трек через цепочку Saavn → Piped → Audius
+    // 2. Ищем полный трек
     const full = await findFull(t).catch(() => null);
-    if (!full) return; // ничего не нашли — остаётся preview
+    if (!full || !full.audioUrl) return;
 
     // Применяем найденный источник
-    if (full.source === 'saavn' && full.audioUrl) {
+    if (full.source === 'saavn') {
       Object.assign(t, {
         source: 'saavn',
         saavnId: full.saavnId,
         audioUrl: full.audioUrl,
         duration: full.duration || t.duration,
       });
-    } else if (full.source === 'piped' && full.audioUrl) {
+    } else if (full.source === 'piped') {
       Object.assign(t, {
         source: 'piped',
         pipedVideoId: full.pipedVideoId,
         audioUrl: full.audioUrl,
         duration: full.duration || t.duration,
       });
-    } else if (full.source === 'audius' && full.audioUrl) {
+    } else if (full.source === 'audius') {
       Object.assign(t, {
         source: 'audius',
         audiusId: full.audiusId,
@@ -144,13 +144,14 @@ export class AudioEngine extends EventTarget {
         url = f ? URL.createObjectURL(f.blob) : null;
         t.coverUrl ||= f?.meta.coverUrl || '';
       } else if (t.source === 'preview') {
+        // Сначала ищем полный трек, потом показываем
         await this.#resolve(t);
         
-        // Если #resolve нашёл полный трек — используем его
         if (t.source !== 'preview') {
+          // Нашли полный трек — используем его
           url = t.audioUrl;
         } else {
-          // Не нашли полный трек — обновляем ссылку на свежее превью Deezer
+          // Не нашли — показываем превью
           const fresh = +(t.audioUrl?.match(/exp=(\d+)/)?.[1] || 0) > Date.now() / 1000 + 90;
           url = t.deezerId && !fresh ? await deezerPreview(t.deezerId) : t.audioUrl;
         }
