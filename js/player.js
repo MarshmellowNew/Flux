@@ -71,26 +71,37 @@ export class AudioEngine extends EventTarget {
     // 1. Ваш сервер Navidrome
     const mine = (await nav.search(t.title).catch(() => []))
       .find(x => same(x.title) === same(t.title) && same(x.artist) === same(t.artist));
-    if (mine) return void Object.assign(t, { source: 'navidrome', navId: mine.navId, suffix: mine.suffix, duration: mine.duration });
-
-    // 2. JioSaavn (полные треки)
-    const saavn = await findFull(t).catch(() => null);
-    if (saavn && saavn.source === 'saavn') {
-      return void Object.assign(t, {
-        source: 'saavn', saavnId: saavn.saavnId, audioUrl: saavn.audioUrl, duration: saavn.duration || t.duration,
-      });
+    if (mine) {
+      Object.assign(t, { source: 'navidrome', navId: mine.navId, suffix: mine.suffix, duration: mine.duration });
+      return;
     }
 
-    // 3. Piped/YouTube Music (полные треки)
-    if (saavn && saavn.source === 'piped' && saavn.audioUrl) {
-      return void Object.assign(t, {
-        source: 'piped', pipedVideoId: saavn.pipedVideoId, audioUrl: saavn.audioUrl, duration: saavn.duration || t.duration,
-      });
-    }
+    // 2. Ищем полный трек через цепочку Saavn → Piped → Audius
+    const full = await findFull(t).catch(() => null);
+    if (!full) return; // ничего не нашли — остаётся preview
 
-    // 4. Audius (как раньше)
-    if (saavn && saavn.source === 'audius') {
-      return void Object.assign(t, { source: 'audius', audiusId: saavn.audiusId, audioUrl: saavn.audioUrl, duration: saavn.duration });
+    // Применяем найденный источник
+    if (full.source === 'saavn') {
+      Object.assign(t, {
+        source: 'saavn',
+        saavnId: full.saavnId,
+        audioUrl: full.audioUrl,
+        duration: full.duration || t.duration,
+      });
+    } else if (full.source === 'piped') {
+      Object.assign(t, {
+        source: 'piped',
+        pipedVideoId: full.pipedVideoId,
+        audioUrl: full.audioUrl,
+        duration: full.duration || t.duration,
+      });
+    } else if (full.source === 'audius') {
+      Object.assign(t, {
+        source: 'audius',
+        audiusId: full.audiusId,
+        audioUrl: full.audioUrl,
+        duration: full.duration,
+      });
     }
   }
   get track() { return this.queue[this.index]; }

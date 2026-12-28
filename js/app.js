@@ -794,8 +794,8 @@ function trackMenu() {
 const SOURCES = {
   preview: 'Отрывок 30 секунд (Deezer или iTunes)',
   audius: 'Audius, полный трек',
-  saavn: 'JioSaavn, полный трек',
-  piped: 'YouTube Music (Piped), полный трек',
+  saavn: 'JioSaavn, полный трек (до 320kbps)',
+  piped: 'YouTube Music через Piped, полный трек',
   navidrome: 'Ваш сервер Navidrome',
   local: 'Файл на этом устройстве',
 };

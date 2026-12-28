@@ -162,26 +162,48 @@ export const audiusSearch = term => auList(`/tracks/search?query=${q(term)}`);
 export const audiusTrending = genre => auList(`/tracks/trending?limit=25${genre ? `&genre=${q(genre)}` : ''}`);
 
 // ========== JioSaavn API (полные треки до 320kbps, без CORS) ==========
-const SAAVN = 'https://saavn.dev/api';
+const SAAVN_INSTANCES = [
+  'https://saavn.dev/api',
+  'https://saavn.me/api',
+];
 
-const saavn = r => make({
-  title: r.name || r.title,
-  artist: (r.artists?.primary?.[0]?.name || r.primaryArtists || r.singers || 'Неизвестный исполнитель'),
-  album: r.album?.name || '',
-  genre: '',
-  duration: r.duration || 0,
-  coverUrl: r.image?.[2]?.url || r.image?.[1]?.url || r.image?.[0]?.url || '',
-  source: 'saavn',
-  saavnId: r.id,
-  // берём лучшее доступное качество (320 > 160 > 96)
-  audioUrl: (r.downloadUrl?.[4]?.url || r.downloadUrl?.[3]?.url || r.downloadUrl?.[2]?.url || ''),
-});
+const saavn = r => {
+  // Формат ответа мог измениться — пробуем разные поля
+  const title = r.name || r.title || '';
+  const artists = r.artists?.primary?.[0]?.name 
+    || r.primaryArtists 
+    || r.singers 
+    || 'Неизвестный исполнитель';
+  const image = r.image?.[2]?.url || r.image?.[1]?.url || r.image?.[0]?.url || '';
+  // downloadUrl может быть массивом объектов {quality, url} или просто массивом URL
+  const urls = r.downloadUrl || [];
+  const audioUrl = Array.isArray(urls) 
+    ? (urls[4]?.url || urls[3]?.url || urls[2]?.url || urls[1]?.url || urls[0]?.url || '')
+    : (typeof urls === 'string' ? urls : '');
+  
+  return make({
+    title,
+    artist: artists,
+    album: r.album?.name || '',
+    genre: '',
+    duration: r.duration || 0,
+    coverUrl: image,
+    source: 'saavn',
+    saavnId: r.id,
+    audioUrl,
+  });
+};
 
 export async function saavnSearch(term) {
-  try {
-    const d = await json(`${SAAVN}/search/songs?query=${q(term)}&limit=15`, { signal: AbortSignal.timeout(7000) });
-    return (d.data?.results || []).map(saavn).filter(t => t.audioUrl);
-  } catch { return []; }
+  for (const base of SAAVN_INSTANCES) {
+    try {
+      const d = await json(`${base}/search/songs?query=${q(term)}&limit=15`, { signal: AbortSignal.timeout(7000) });
+      const results = d.data?.results || d.data || [];
+      const list = results.map(saavn).filter(t => t.audioUrl);
+      if (list.length) return list;
+    } catch {}
+  }
+  return [];
 }
 
 // ========== Piped API (YouTube Music, полные треки) ==========
@@ -243,18 +265,20 @@ export async function pipedAudio(videoId) {
 // полная версия трека из каталога: только точное совпадение, чтобы не подсунуть чужой кавер
 export async function findFull(t) {
   const query = `${t.artist} ${t.title}`;
+  let lastError = '';
 
-  // 1. JioSaavn — полные треки, работает без CORS, много русской музыки
+  // 1. JioSaavn
   try {
     const list = await saavnSearch(query);
     const hit = list.find(x => norm(x.title) === norm(t.title) && norm(x.artist) === norm(t.artist));
     if (hit) return hit;
-    // если точного совпадения нет — берём первое с похожим названием
     const close = list.find(x => norm(x.title).includes(norm(t.title)) || norm(t.title).includes(norm(x.title)));
     if (close) return close;
-  } catch {}
+    if (list.length) lastError = `Saavn: ${list.length} треков, но нет точного совпадения`;
+    else lastError = 'Saavn: пусто';
+  } catch (e) { lastError = `Saavn ошибка: ${e.message}`; }
 
-  // 2. Piped (YouTube Music) — огромная библиотека, но нужно два запроса
+  // 2. Piped
   try {
     const list = await pipedSearch(query);
     const hit = list.find(x => norm(x.title) === norm(t.title) && norm(x.artist) === norm(t.artist));
@@ -262,19 +286,22 @@ export async function findFull(t) {
       const url = await pipedAudio(hit.pipedVideoId);
       if (url) return { ...hit, audioUrl: url, duration: hit.duration || t.duration };
     }
-    const close = list.find(x => norm(x.title).includes(norm(t.title)));
-    if (close) {
-      const url = await pipedAudio(close.pipedVideoId);
-      if (url) return { ...close, audioUrl: url, duration: close.duration || t.duration };
-    }
-  } catch {}
+    if (list.length) lastError = 'Piped: есть результаты, но нет точного совпадения';
+    else lastError = 'Piped: пусто';
+  } catch (e) { lastError = `Piped ошибка: ${e.message}`; }
 
-  // 3. Audius — как раньше
+  // 3. Audius
   try {
     const list = await audiusSearch(query);
-    return list.find(x => norm(x.title) === norm(t.title) && norm(x.artist) === norm(t.artist));
-  } catch {}
+    const hit = list.find(x => norm(x.title) === norm(t.title) && norm(x.artist) === norm(t.artist));
+    if (hit) return hit;
+    if (list.length) lastError = 'Audius: есть, но нет точного совпадения';
+    else lastError = 'Audius: пусто';
+  } catch (e) { lastError = `Audius ошибка: ${e.message}`; }
 
+  // Диагностика — раскомментируй, чтобы видеть в приложении
+  import('./app.js').then(m => m.toast?.(`Полный трек не найден: ${lastError}`));
+  
   return null;
 }
 
