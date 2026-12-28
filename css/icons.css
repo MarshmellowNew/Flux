@@ -1,0 +1,58 @@
+.ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;overflow:visible;flex:none;pointer-events:none}
+.ic .fill{fill:currentColor}
+.ic *{transform-box:fill-box;transform-origin:center}
+/* появление */
+.ic{animation:ic-in .45s cubic-bezier(.3,1.6,.5,1) both}
+/* нажатие / наведение: .go ставится из JS */
+.ic-home.go .a{animation:hop .6s}.ic-home.go .b{animation:grow .6s}
+.ic-search.go .a{animation:orbit .8s ease-in-out}
+.ic-library.go .a,.ic-queue.go .a{animation:hop .5s}.ic-library.go .b,.ic-queue.go .b{animation:hop .5s .08s}.ic-library.go .c,.ic-queue.go .c{animation:hop .5s .16s}.ic-queue.go .d{animation:nudge .6s}
+.ic-play.go .a{animation:pop .5s}
+.ic-pause.go .a{animation:grow .4s}.ic-pause.go .b{animation:grow .4s .08s}
+.ic-next.go .a{animation:nudge .5s}.ic-prev.go .a{animation:nudge-l .5s}
+.ic-shuffle.go .a,.ic-shuffle.go .b{stroke-dasharray:1;animation:draw .7s ease}
+.ic-repeat.go .a,.ic-repeat1.go .a{animation:spin .7s cubic-bezier(.5,0,.2,1)}
+.ic-heart.go .a{animation:beat .7s}
+.ic-heart.filled .a{fill:#ff4d6d;stroke:#ff4d6d;transition:fill .3s}
+.ic-dislike.go .a,.ic-plus.go .a,.ic-close.go .a{animation:spin .5s}
+.ic-lyrics.go .a,.ic-lyrics.go .b{stroke-dasharray:1;animation:draw .6s}
+.ic-video.go .a{animation:pop .5s}
+.ic-down.go .a{animation:dip .5s}.ic-back.go .a{animation:nudge-l .5s}
+.ic-more.go .a{animation:hop .4s}.ic-more.go .b{animation:hop .4s .08s}.ic-more.go .c{animation:hop .4s .16s}
+.ic-trash.go .a{animation:lid .6s}
+.ic-history.go .a{animation:spin .8s;transform-origin:0 100%}
+.ic-people.go .a{animation:hop .5s}.ic-people.go .b{animation:hop .5s .12s}
+.ic-folder.go .a{animation:pop .5s}
+.ic-playlist.go .a{animation:wiggle .6s}.ic-note.go .a{animation:wiggle .6s}
+.ic-settings.go .a{animation:spin .9s cubic-bezier(.5,0,.2,1)}
+.ic-drag.go .a{animation:hop .4s}.ic-drag.go .b{animation:dip .4s}
+.ic-share.go .a{animation:hop .6s}
+/* постоянные, пока активно/играет */
+.ic-wave :is(.a,.b,.c,.d){animation:eq 1.4s ease-in-out infinite}
+.playing .ic-visual :is(.a,.b,.c,.d),.ic-visual.go :is(.a,.b,.c,.d),.ic-wave.fast :is(.a,.b,.c,.d){animation:eq .8s ease-in-out infinite}
+.ic :is(.b){animation-delay:.15s}.ic-wave .c,.ic-visual .c{animation-delay:.3s!important}.ic-wave .d,.ic-visual .d{animation-delay:.45s!important}
+@keyframes ic-in{from{opacity:0;transform:scale(.6)}}
+@keyframes hop{30%{transform:translateY(-3.5px)}60%{transform:translateY(.8px)}80%{transform:translateY(-.6px)}}
+@keyframes dip{40%{transform:translateY(3px)}}
+@keyframes grow{40%{transform:scaleY(.6)}}
+@keyframes pop{30%{transform:scale(.72)}60%{transform:scale(1.18)}80%{transform:scale(.95)}}
+@keyframes beat{20%{transform:scale(.75)}45%{transform:scale(1.35)}65%{transform:scale(.95)}80%{transform:scale(1.12)}}
+@keyframes orbit{25%{transform:translate(2px,-2px) rotate(-10deg)}50%{transform:translate(-2px,0)}75%{transform:translate(0,2px) rotate(8deg)}}
+@keyframes nudge{35%{transform:translateX(4px)}65%{transform:translateX(-1px)}}
+@keyframes nudge-l{35%{transform:translateX(-4px)}65%{transform:translateX(1px)}}
+@keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes lid{30%{transform:translateY(-3px) rotate(-12deg)}60%{transform:translateY(-1px) rotate(8deg)}}
+@keyframes wiggle{25%{transform:rotate(-12deg)}55%{transform:rotate(10deg)}80%{transform:rotate(-4deg)}}
+@keyframes eq{50%{transform:scaleY(.4)}}
+@media (prefers-reduced-motion:reduce){.ic,.ic *{animation:none!important}}
+.ic-eye.go .a{animation:pop .5s}.ic-check.go .a{stroke-dasharray:1;animation:draw .5s}
+.ic-tune.go .a{animation:nudge .6s}.ic-tune.go .b{animation:nudge-l .6s}.ic-chev.go .a{animation:nudge .5s}
+.ic-moon.go .a{animation:wiggle .7s}
+.ic-headphones.go .a{animation:hop .5s}.ic-headphones.go .b{animation:hop .5s .12s}
+.playing .outpill.known .ic-headphones .a{animation:hop 1.2s ease-in-out infinite}.playing .outpill.known .ic-headphones .b{animation:hop 1.2s .6s ease-in-out infinite}
+.ic-noheart.go .a{animation:wiggle .6s}.ic-download.go .a{animation:dip .5s}.ic-info.go .a{animation:hop .5s}
+/* двухцветный слой: мягкая заливка, в активном состоянии ярче */
+.ic{stroke-width:1.75}
+.ic .s{fill:currentColor;stroke:none;opacity:.14;transition:opacity .25s}
+.on>.ic .s{opacity:.4}
