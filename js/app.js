@@ -130,15 +130,34 @@ const views = {
     return `<div class="row titlebar"><button class="ibtn" data-act="secback" aria-label="Назад">${icon('back')}</button><h1>${title}</h1></div>${body}`;
   },
 };
-views.settings = async () => `<h1>Настройки</h1>
+views.settings = async () => ` <h1>Настройки</h1>
   <p class="dim small">Ключи хранятся только на этом устройстве и сохраняются сразу после ввода.</p>
-  ${KEYS.map(([k, label, hint, link]) => `<div class="glass keybox">
-    <label for="s-${k}"><b>${label}</b></label><p class="small dim">${hint}</p>
-    <div class="row" style="flex-wrap:nowrap"><input class="field" id="s-${k}" data-k="${k}" type="${/Url$/.test(k) ? 'url' : k === 'navUser' ? 'text' : 'password'}" value="${esc(api.cfg[k])}" autocomplete="off" autocapitalize="off" spellcheck="false">
-      ${/Url$|navUser/.test(k) ? '' : `<button class="ibtn" data-act="reveal" data-k="${k}" aria-label="Показать">${icon('eye')}</button>`}</div>
-    <div class="row"><button class="btn" data-act="check" data-k="${k}">${icon('check')}Проверить</button>
-      ${link ? `<a class="btn" href="${link}" target="_blank" rel="noopener">Получить ключ</a>` : ''}</div>
-    <p class="small" id="st-${k}" role="status"></p></div>`).join('')}
+  ${KEYS.map(([k, label, hint, link]) => {
+    if (k === 'sources') {
+      return `<div class="glass keybox">
+        <label><b>${label}</b></label>
+        <p class="small dim">${hint}</p>
+        <div class="row" style="flex-wrap:wrap;gap:8px">
+          <span class="pill on">✓ JioSaavn</span>
+          <span class="pill on">✓ Piped</span>
+          <span class="pill on">✓ Audius</span>
+        </div>
+      </div>`;
+    }
+    return `<div class="glass keybox">
+      <label for="s-${k}"><b>${label}</b></label>
+      <p class="small dim">${hint}</p>
+      <div class="row" style="flex-wrap:nowrap">
+        <input class="field" id="s-${k}" data-k="${k}" type="${/Url$/.test(k) ? 'url' : k === 'navUser' ? 'text' : 'password'}" value="${esc(api.cfg[k])}" autocomplete="off" autocapitalize="off" spellcheck="false">
+        ${/Url$|navUser/.test(k) ? '' : `<button class="ibtn" data-act="reveal" data-k="${k}" aria-label="Показать">${icon('eye')}</button>`}
+      </div>
+      <div class="row">
+        <button class="btn" data-act="check" data-k="${k}">${icon('check')}Проверить</button>
+        ${link ? `<a class="btn" href="${link}" target="_blank" rel="noopener">Получить ключ</a>` : ''}
+      </div>
+      <p class="small" id="st-${k}" role="status"></p>
+    </div>`;
+  }).join('')}
   <h2>Резервная копия</h2><p class="small dim">Лайки и плейлисты. Ключи и аудиофайлы в копию не входят.</p>
   <div class="row"><button class="btn" data-act="backup">${icon('share')}Сохранить</button><button class="btn" data-act="restore">${icon('folder')}Восстановить</button></div><br>
   <h2>Рекомендации</h2><p class="small dim">Волна запоминает, что вы дослушиваете и что пропускаете.</p>
@@ -500,14 +519,16 @@ function heroHTML() {
   return `<section class="nowhero" id="hero">
     ${photo ? `<img class="face" src="${esc(photo.replace(/\/\d+x\d+-/, '/1000x1000-'))}" alt="">` : ''}
     <div class="head"><i></i>${sourcePill(t)}<button class="ibtn" data-act="tab" data-t="search" aria-label="Поиск">${icon('search')}</button></div>
-    <h1 class="bigname ${t.artist.length > 18 ? 'long' : ''} link" data-act="artist" data-name="${esc(names[0])}">${esc(t.artist)}</h1>
+    <h1 class="bigname ${t.artist.length > 18 ? 'long scrollable' : ''} link" data-act="artist" data-name="${esc(names[0])}">${esc(t.artist)}</h1>
     <div class="photo ${photo ? '' : 'none'}"><img class="mini-cover" data-act="open" src="${cover(t)}" alt="Обложка"></div>
     <div class="trow">
       <button class="round" data-act="toggle" data-pp aria-label="Пауза или воспроизведение">${icon(audio.paused ? 'play' : 'pause')}</button>
-      <button class="seek" data-act="open"><i class="pos" id="hpos"></i><span class="clip">${esc(t.title)}</span></button>
-      <button class="round" data-act="like" aria-label="Лайк">${heart(t)}</button></div>
+      <button class="seek scrollable" data-act="open"><i class="pos" id="hpos"></i><span class="clip">${esc(t.title)}</span></button>
+      <button class="round" data-act="like" aria-label="Лайк">${heart(t)}</button>
+    </div>
     <button class="backwave" data-act="usual">${icon('history')}<span>Назад к привычному</span></button>
-    <div class="hscroll orbs">${bubbles.map(a => `<button class="abubble" data-act="artist" data-name="${esc(a.name)}">${ava(a.name)}<small class="dim">Артист</small><span class="clip">${esc(a.name)}</span></button>`).join('')}</div></section>`;
+    <div class="hscroll orbs">${bubbles.map(a => `<button class="abubble" data-act="artist" data-name="${esc(a.name)}">${ava(a.name)}<small class="dim">Артист</small><span class="clip">${esc(a.name)}</span></button>`).join('')}</div>
+  </section>`;
 }
 function redrawHero() {
   const el = $('#hero');
@@ -875,6 +896,7 @@ async function wantedTracks() {
   return out;
 }
 const KEYS = [
+  ['sources', 'Источники полных треков', 'JioSaavn, Piped (YouTube Music), Audius работают автоматически без ключей', '', null],
   ['lastfmKey', 'Last.fm API key', 'Похожие треки в «Моей волне». 32 символа.', 'https://www.last.fm/api/account/create', /^[0-9a-f]{32}$/i],
   ['ytKey', 'YouTube Data API key', 'Клипы. Начинается с AIza.', 'https://console.cloud.google.com/apis/library/youtube.googleapis.com', /^AIza[\w-]{35}$/],
   ['corsKey', 'corsproxy.io key', 'Необязательно: запросы к Deezer пойдут через прокси. Добавьте домен сайта в кабинете corsproxy.', 'https://corsproxy.io/docs/get-api-key/', null],

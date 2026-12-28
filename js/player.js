@@ -81,21 +81,21 @@ export class AudioEngine extends EventTarget {
     if (!full) return; // ничего не нашли — остаётся preview
 
     // Применяем найденный источник
-    if (full.source === 'saavn') {
+    if (full.source === 'saavn' && full.audioUrl) {
       Object.assign(t, {
         source: 'saavn',
         saavnId: full.saavnId,
         audioUrl: full.audioUrl,
         duration: full.duration || t.duration,
       });
-    } else if (full.source === 'piped') {
+    } else if (full.source === 'piped' && full.audioUrl) {
       Object.assign(t, {
         source: 'piped',
         pipedVideoId: full.pipedVideoId,
         audioUrl: full.audioUrl,
         duration: full.duration || t.duration,
       });
-    } else if (full.source === 'audius') {
+    } else if (full.source === 'audius' && full.audioUrl) {
       Object.assign(t, {
         source: 'audius',
         audiusId: full.audiusId,
@@ -145,10 +145,15 @@ export class AudioEngine extends EventTarget {
         t.coverUrl ||= f?.meta.coverUrl || '';
       } else if (t.source === 'preview') {
         await this.#resolve(t);
-        // свежую ссылку берём без запроса: в фоне сеть может отвечать с задержкой
-        const fresh = +(t.audioUrl?.match(/exp=(\d+)/)?.[1] || 0) > Date.now() / 1000 + 90;
-        if (t.source === 'navidrome') url = nav.streamUrl(t);
-        else url = t.deezerId && t.source === 'preview' && !fresh ? await deezerPreview(t.deezerId) : t.audioUrl;
+        
+        // Если #resolve нашёл полный трек — используем его
+        if (t.source !== 'preview') {
+          url = t.audioUrl;
+        } else {
+          // Не нашли полный трек — обновляем ссылку на свежее превью Deezer
+          const fresh = +(t.audioUrl?.match(/exp=(\d+)/)?.[1] || 0) > Date.now() / 1000 + 90;
+          url = t.deezerId && !fresh ? await deezerPreview(t.deezerId) : t.audioUrl;
+        }
       }
     } catch {}
     if (token !== this.#token) return;

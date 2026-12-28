@@ -336,3 +336,27 @@ img{-webkit-user-drag:none}
 #player .pwrap>.head{grid-template-columns:44px 44px minmax(0,1fr) 44px 44px}
 #player .pwrap>.head>[data-act=closeplayer]{grid-column:1}#player .pwrap>.head>.srcbox{grid-column:3;grid-row:1}
 #player .pwrap>.head>[data-act=output]{grid-column:4;grid-row:1}#player .pwrap>.head>[data-act=queue]{grid-column:5;grid-row:1}
+
+/* ---- прокрутка имени артиста в hero ---- */
+.bigname.scrollable {
+  overflow-x: auto;
+  white-space: nowrap;
+  text-overflow: clip;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  padding-right: 16px;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.bigname.scrollable::-webkit-scrollbar {
+  display: none;
+}
+.bigname.scrollable:active {
+  cursor: grabbing;
+}
+.bigname.scrollable.long {
+  max-width: 100%;
+  padding-left: 16px;
+  padding-right: 16px;
+}

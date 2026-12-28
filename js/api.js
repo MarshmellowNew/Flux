@@ -265,43 +265,51 @@ export async function pipedAudio(videoId) {
 // полная версия трека из каталога: только точное совпадение, чтобы не подсунуть чужой кавер
 export async function findFull(t) {
   const query = `${t.artist} ${t.title}`;
-  let lastError = '';
+  const norm = s => (s || '').toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, '');
 
-  // 1. JioSaavn
+  // 1. JioSaavn — полные треки, работает без CORS
   try {
     const list = await saavnSearch(query);
-    const hit = list.find(x => norm(x.title) === norm(t.title) && norm(x.artist) === norm(t.artist));
-    if (hit) return hit;
-    const close = list.find(x => norm(x.title).includes(norm(t.title)) || norm(t.title).includes(norm(x.title)));
-    if (close) return close;
-    if (list.length) lastError = `Saavn: ${list.length} треков, но нет точного совпадения`;
-    else lastError = 'Saavn: пусто';
-  } catch (e) { lastError = `Saavn ошибка: ${e.message}`; }
+    if (list.length) {
+      const hit = list.find(x => norm(x.title) === norm(t.title) && norm(x.artist) === norm(t.artist));
+      if (hit && hit.audioUrl) return hit;
+      // Если точного совпадения нет — берём первое с похожим названием
+      const close = list.find(x => norm(x.title).includes(norm(t.title)) || norm(t.title).includes(norm(x.title)));
+      if (close && close.audioUrl) return close;
+    }
+  } catch (e) {
+    console.warn('Saavn search failed:', e);
+  }
 
-  // 2. Piped
+  // 2. Piped (YouTube Music) — огромная библиотека
   try {
     const list = await pipedSearch(query);
-    const hit = list.find(x => norm(x.title) === norm(t.title) && norm(x.artist) === norm(t.artist));
-    if (hit) {
-      const url = await pipedAudio(hit.pipedVideoId);
-      if (url) return { ...hit, audioUrl: url, duration: hit.duration || t.duration };
+    if (list.length) {
+      const hit = list.find(x => norm(x.title) === norm(t.title) && norm(x.artist) === norm(x.artist));
+      if (hit) {
+        const url = await pipedAudio(hit.pipedVideoId);
+        if (url) return { ...hit, audioUrl: url, duration: hit.duration || t.duration };
+      }
+      const close = list.find(x => norm(x.title).includes(norm(t.title)));
+      if (close) {
+        const url = await pipedAudio(close.pipedVideoId);
+        if (url) return { ...close, audioUrl: url, duration: close.duration || t.duration };
+      }
     }
-    if (list.length) lastError = 'Piped: есть результаты, но нет точного совпадения';
-    else lastError = 'Piped: пусто';
-  } catch (e) { lastError = `Piped ошибка: ${e.message}`; }
+  } catch (e) {
+    console.warn('Piped search failed:', e);
+  }
 
-  // 3. Audius
+  // 3. Audius — как раньше
   try {
     const list = await audiusSearch(query);
-    const hit = list.find(x => norm(x.title) === norm(t.title) && norm(x.artist) === norm(t.artist));
-    if (hit) return hit;
-    if (list.length) lastError = 'Audius: есть, но нет точного совпадения';
-    else lastError = 'Audius: пусто';
-  } catch (e) { lastError = `Audius ошибка: ${e.message}`; }
+    if (list.length) {
+      return list.find(x => norm(x.title) === norm(t.title) && norm(x.artist) === norm(t.artist));
+    }
+  } catch (e) {
+    console.warn('Audius search failed:', e);
+  }
 
-  // Диагностика — раскомментируй, чтобы видеть в приложении
-  import('./app.js').then(m => m.toast?.(`Полный трек не найден: ${lastError}`));
-  
   return null;
 }
 
@@ -316,13 +324,31 @@ export function parseLRC(text) {
 }
 
 export async function lyrics(t) {
-  const list = await json(`https://lrclib.net/api/search?artist_name=${q(t.artist)}&track_name=${q(t.title)}`);
-  const close = x => !t.duration || Math.abs(x.duration - t.duration) < 4;
-  const best = list.find(x => x.syncedLyrics && close(x)) || list.find(x => x.plainLyrics);
-  if (!best) return null;
-  // таймкоды от другой версии трека не используем
-  if (best.syncedLyrics && close(best)) return { synced: parseLRC(best.syncedLyrics) };
-  return { plain: best.plainLyrics };
+  // 1. Пробуем LRCLIB (синхронизированные тексты)
+  try {
+    const list = await json(`https://lrclib.net/api/search?artist_name=${q(t.artist)}&track_name=${q(t.title)}`);
+    const close = x => !t.duration || Math.abs(x.duration - t.duration) < 4;
+    const best = list.find(x => x.syncedLyrics && close(x)) || list.find(x => x.plainLyrics);
+    if (best) {
+      if (best.syncedLyrics && close(best)) return { synced: parseLRC(best.syncedLyrics) };
+      return { plain: best.plainLyrics };
+    }
+  } catch {}
+
+  // 2. Fallback на Musixmatch (через неофициальный API)
+  try {
+    const searchUrl = `https://apic-desktop.musixmatch.com/ws/1.1/macros.search?q_artist=${q(t.artist)}&q_track=${q(t.title)}&format=json`;
+    const d = await json(searchUrl);
+    const trackId = d?.message?.body?.macro_calls?.['track.search']?.message?.body?.track_list?.[0]?.track?.track_id;
+    if (trackId) {
+      const lyricsUrl = `https://apic-desktop.musixmatch.com/ws/1.1/track.lyrics.get?track_id=${trackId}&format=json`;
+      const l = await json(lyricsUrl);
+      const text = l?.message?.body?.lyrics?.lyrics_body;
+      if (text) return { plain: text.replace(/\n\*\*\*\*\*\*/g, '') };
+    }
+  } catch {}
+
+  return null;
 }
 
 export async function similar(t, limit = 10) {
