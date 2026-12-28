@@ -44,7 +44,7 @@ export async function itunes(term, extra = '') {
     const d = await apple(`search?term=${q(term)}&country=ru&media=music&entity=song&limit=25${extra}`);
     const list = d.results.map(r => make({
       title: r.trackName, artist: r.artistName, album: r.collectionName, genre: r.primaryGenreName,
-      coverUrl: (r.artworkUrl100 || '').replace('100x100', '600x600'), duration: Math.round(r.trackTimeMillis / 1000),
+      coverUrl: (r.artworkUrl100 || '').replace(/\d+x\d+bb\.(png|jpg)/, '600x600bb.$1'), duration: Math.round(r.trackTimeMillis / 1000),
       source: 'preview', audioUrl: r.previewUrl,
     }));
     if (list.length) return list;
@@ -194,16 +194,18 @@ const saavn = r => {
   });
 };
 
+const SAAVN_PROXY = 'https://corsproxy.io/?'; // или любой другой CORS-прокси
+
 export async function saavnSearch(term) {
-  for (const base of SAAVN_INSTANCES) {
-    try {
-      const d = await json(`${base}/search/songs?query=${q(term)}&limit=15`, { signal: AbortSignal.timeout(7000) });
-      const results = d.data?.results || d.data || [];
-      const list = results.map(saavn).filter(t => t.audioUrl);
-      if (list.length) return list;
-    } catch {}
+  try {
+    const url = `${SAAVN_PROXY}${encodeURIComponent(`https://saavn.dev/api/search/songs?query=${q(term)}&limit=15`)}`;
+    const d = await json(url, { signal: AbortSignal.timeout(7000) });
+    const results = d.data?.results || d.data || [];
+    return results.map(saavn).filter(t => t.audioUrl);
+  } catch (e) {
+    console.warn('Saavn failed:', e);
+    return [];
   }
-  return [];
 }
 
 // ========== Piped API (YouTube Music, полные треки) ==========

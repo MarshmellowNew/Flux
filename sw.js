@@ -10,10 +10,24 @@ self.addEventListener('fetch', e => {
   if (u.origin === location.origin) // сеть, при обрыве — кэш
     e.respondWith(fetch(r).then(res => { if (res.ok) { const c = res.clone(); caches.open(V).then(x => x.put(r, c)); } return res; })
       .catch(() => caches.match(r, { ignoreSearch: true })));
-  else if (r.destination === 'image') // обложки: сначала кэш
-    e.respondWith(caches.open('flux-img').then(async c => (await c.match(r)) || fetch(r).then(async res => {
-      c.put(r, res.clone()).catch(() => {});
-      const keys = await c.keys(); if (keys.length > 300) c.delete(keys[0]);
-      return res;
-    })));
+  else if (r.destination === 'image') // обложки: сначала кэш, с обработкой opaque-ответов
+    e.respondWith(caches.open('flux-img').then(async c => {
+      const cached = await c.match(r);
+      if (cached) return cached;
+      try {
+        const res = await fetch(r, { mode: 'no-cors' });
+        if (res.type === 'opaque') {
+          const copy = new Response(res.body, {
+            headers: { 'Content-Type': res.headers.get('Content-Type') || 'image/jpeg' }
+          });
+          c.put(r, copy).catch(() => {});
+        } else {
+          c.put(r, res.clone()).catch(() => {});
+          const keys = await c.keys(); if (keys.length > 300) c.delete(keys[0]);
+        }
+        return res;
+      } catch {
+        return new Response('', { status: 404 });
+      }
+    }));
 });
