@@ -203,27 +203,33 @@ const saavn = r => {
 // Saavn через corsproxy
 export async function saavnSearch(term) {
   const targetUrl = `https://saavn.dev/api/search/songs?query=${q(term)}&limit=15`;
-  // Если есть ключ corsproxy — используем его
+  
+  // Если есть ключ — через прокси
   if (cfg.corsKey) {
     try {
       const url = corsUrl(targetUrl);
+      console.log('[saavnSearch] Запрос через прокси:', url);
       const d = await json(url, { signal: AbortSignal.timeout(7000) });
+      console.log('[saavnSearch] Ответ:', JSON.stringify(d).slice(0, 200));
       const results = d.data?.results || d.data || [];
       const list = results.map(saavn).filter(t => t.audioUrl);
-      console.log(`Saavn: найдено ${list.length} треков`);
+      console.log(`[saavnSearch] Обработано ${list.length} треков`);
       return list;
     } catch (e) {
-      console.warn('Saavn via proxy failed:', e);
+      console.warn('[saavnSearch] Прокси ошибка:', e);
     }
   }
-  // Пробуем прямой запрос (на случай если CORS разрешён)
+  
+  // Прямой запрос (на случай если CORS разрешён)
   try {
+    console.log('[saavnSearch] Прямой запрос:', targetUrl);
     const d = await json(targetUrl, { signal: AbortSignal.timeout(7000) });
     const results = d.data?.results || d.data || [];
     return results.map(saavn).filter(t => t.audioUrl);
   } catch (e) {
-    console.warn('Saavn direct failed:', e);
+    console.warn('[saavnSearch] Прямой запрос ошибка:', e);
   }
+  
   return [];
 }
 
@@ -251,7 +257,8 @@ const piped = (r, videoId) => make({
 async function pipedFetch(path) {
   for (const base of PIPED_INSTANCES) {
     const targetUrl = `${base}${path}`;
-    // Если есть ключ — идём через прокси
+    
+    // Если есть ключ — через прокси
     if (cfg.corsKey) {
       try {
         const url = corsUrl(targetUrl);
@@ -259,7 +266,8 @@ async function pipedFetch(path) {
         if (r.ok) return await r.json();
       } catch {}
     }
-    // Пробуем напрямую
+    
+    // Прямой запрос
     try {
       const r = await fetch(targetUrl, { signal: AbortSignal.timeout(7000) });
       if (r.ok) return await r.json();
@@ -296,76 +304,68 @@ export async function pipedAudio(videoId) {
 // ========== Поиск полных версий: Saavn → Piped → Audius ==========
 // полная версия трека из каталога: только точное совпадение, чтобы не подсунуть чужой кавер
 export async function findFull(t) {
-  if (!cfg.corsKey) {
-    console.log('[findFull] Нет corsKey — пропускаю поиск полных треков');
-    return null;
-  }
   const query = `${t.artist} ${t.title}`;
   const norm = s => (s || '').toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, '');
-  const log = (msg) => {
-    console.log(`[findFull] ${msg}`);
-    toast(`[findFull] ${msg}`);
-  };
 
-  // 1. JioSaavn
-  log(`Ищу Saavn: "${query}"`);
+  // 1. JioSaavn — через твой corsKey
+  console.log(`[findFull] Ищу Saavn: "${query}"`);
   try {
     const list = await saavnSearch(query);
-    log(`Saavn: найдено ${list.length} треков`);
+    console.log(`[findFull] Saavn: найдено ${list.length} треков`);
     if (list.length) {
       const hit = list.find(x => norm(x.title) === norm(t.title) && norm(x.artist) === norm(t.artist));
-      if (hit && hit.audioUrl) { log(`Saavn: точное совпадение ✓`); return hit; }
+      if (hit && hit.audioUrl) { console.log('[findFull] Saavn: точное совпадение ✓'); return hit; }
       const close = list.find(x => norm(x.title).includes(norm(t.title)) || norm(t.title).includes(norm(x.title)));
-      if (close && close.audioUrl) { log(`Saavn: близкое совпадение`); return close; }
-      log(`Saavn: нет совпадений`);
+      if (close && close.audioUrl) { console.log('[findFull] Saavn: близкое совпадение'); return close; }
+      console.log('[findFull] Saavn: нет совпадений');
     } else {
-      log(`Saavn: пусто`);
+      console.log('[findFull] Saavn: пусто');
     }
   } catch (e) {
-    log(`Saavn ошибка: ${e.message}`);
+    console.warn('[findFull] Saavn ошибка:', e);
   }
 
-  // 2. Piped
-  log(`Ищу Piped: "${query}"`);
+  // 2. Piped — через твой corsKey
+  console.log(`[findFull] Ищу Piped: "${query}"`);
   try {
     const list = await pipedSearch(query);
-    log(`Piped: найдено ${list.length} треков`);
+    console.log(`[findFull] Piped: найдено ${list.length} треков`);
     if (list.length) {
       const hit = list.find(x => norm(x.title) === norm(t.title) && norm(x.artist) === norm(t.artist));
       if (hit) {
         const url = await pipedAudio(hit.pipedVideoId);
-        if (url) { log(`Piped: точное совпадение ✓`); return { ...hit, audioUrl: url, duration: hit.duration || t.duration }; }
+        if (url) { console.log('[findFull] Piped: точное совпадение ✓'); return { ...hit, audioUrl: url, duration: hit.duration || t.duration }; }
       }
       const close = list.find(x => norm(x.title).includes(norm(t.title)));
       if (close) {
         const url = await pipedAudio(close.pipedVideoId);
-        if (url) { log(`Piped: близкое совпадение`); return { ...close, audioUrl: url, duration: close.duration || t.duration }; }
+        if (url) { console.log('[findFull] Piped: близкое совпадение'); return { ...close, audioUrl: url, duration: close.duration || t.duration }; }
       }
-      log(`Piped: нет совпадений`);
+      console.log('[findFull] Piped: нет совпадений');
     } else {
-      log(`Piped: пусто`);
+      console.log('[findFull] Piped: пусто');
     }
   } catch (e) {
-    log(`Piped ошибка: ${e.message}`);
+    console.warn('[findFull] Piped ошибка:', e);
   }
 
   // 3. Audius
-  log(`Ищу Audius: "${query}"`);
+  console.log(`[findFull] Ищу Audius: "${query}"`);
   try {
     const list = await audiusSearch(query);
-    log(`Audius: найдено ${list.length} треков`);
+    console.log(`[findFull] Audius: найдено ${list.length} треков`);
     if (list.length) {
       const hit = list.find(x => norm(x.title) === norm(t.title) && norm(x.artist) === norm(t.artist));
-      if (hit) { log(`Audius: точное совпадение ✓`); return hit; }
-      log(`Audius: нет совпадений`);
+      if (hit) { console.log('[findFull] Audius: точное совпадение ✓'); return hit; }
+      console.log('[findFull] Audius: нет совпадений');
     } else {
-      log(`Audius: пусто`);
+      console.log('[findFull] Audius: пусто');
     }
   } catch (e) {
-    log(`Audius ошибка: ${e.message}`);
+    console.warn('[findFull] Audius ошибка:', e);
   }
 
-  log(`Ничего не найдено`);
+  console.log('[findFull] Ничего не найдено');
   return null;
 }
 
