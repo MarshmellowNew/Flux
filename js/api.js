@@ -25,6 +25,12 @@ function jsonp(url, ms = 9000) {
 }
 
 const q = encodeURIComponent;
+const bigCover = url => {
+  if (!url) return '';
+  if (url.includes('mzstatic.com')) return url.replace(/\d+x\d+bb\.(png|jpg)/, '600x600bb.$1');
+  if (url.includes('dzcdn.net')) return url.replace(/\d+x\d+-/, '600x600-');
+  return url;
+};
 const make = o => ({ album: '', genre: '', duration: 0, coverUrl: '', ...o, id: slug(o.artist, o.title) });
 
 // каталог Apple: на части iPhone и сетей он не отвечает, поэтому всегда есть запасной путь через Deezer
@@ -44,7 +50,7 @@ export async function itunes(term, extra = '') {
     const d = await apple(`search?term=${q(term)}&country=ru&media=music&entity=song&limit=25${extra}`);
     const list = d.results.map(r => make({
       title: r.trackName, artist: r.artistName, album: r.collectionName, genre: r.primaryGenreName,
-      coverUrl: (r.artworkUrl100 || '').replace(/\d+x\d+bb\.(png|jpg)/, '600x600bb.$1'), duration: Math.round(r.trackTimeMillis / 1000),
+      coverUrl: bigCover(r.artworkUrl100), duration: Math.round(r.trackTimeMillis / 1000),
       source: 'preview', audioUrl: r.previewUrl,
     }));
     if (list.length) return list;
@@ -68,7 +74,7 @@ export async function itunesAlbums(name) {
       id: r.collectionId, artist: r.artistName, date: r.releaseDate || '', count: r.trackCount || 0,
       title: String(r.collectionName).replace(/ - (Single|EP)$/i, ''),
       kind: / - Single$/i.test(r.collectionName) || r.trackCount < 3 ? 'сингл' : / - EP$/i.test(r.collectionName) ? 'мини-альбом' : 'альбом',
-      cover: (r.artworkUrl100 || '').replace('100x100', '600x600'),
+      cover: bigCover(r.artworkUrl100),
     }));
     if (list.length) return list.sort((a, b) => b.date.localeCompare(a.date));
   } catch {}
@@ -86,7 +92,7 @@ export async function albumTracks(album) {
   const d = await apple(`lookup?id=${+album.id}&country=ru&entity=song&limit=100`);
   return d.results.filter(r => r.wrapperType === 'track').map(r => make({
     title: r.trackName, artist: r.artistName, album: r.collectionName, genre: r.primaryGenreName,
-    coverUrl: (r.artworkUrl100 || '').replace('100x100', '600x600'), duration: Math.round(r.trackTimeMillis / 1000),
+    coverUrl: bigCover(r.artworkUrl100), duration: Math.round(r.trackTimeMillis / 1000),
     source: 'preview', audioUrl: r.previewUrl,
   })).filter(t => t.audioUrl);
 }
@@ -138,7 +144,7 @@ export async function chart() {
     const d = await json('https://itunes.apple.com/ru/rss/topsongs/limit=25/json');
     const list = d.feed.entry.map(e => make({
       title: e['im:name'].label, artist: e['im:artist'].label, album: e['im:collection']?.['im:name']?.label || '',
-      coverUrl: (e['im:image']?.at(-1)?.label || '').replace(/\d+x\d+bb/, '/600x600bb'), source: 'preview',
+      coverUrl: bigCover(e['im:image']?.at(-1)?.label || ''), source: 'preview',
       audioUrl: [e.link].flat().find(l => l.attributes.rel === 'enclosure')?.attributes.href,
     })).filter(t => t.audioUrl);
     if (list.length) return list;
@@ -194,18 +200,31 @@ const saavn = r => {
   });
 };
 
-const SAAVN_PROXY = 'https://corsproxy.io/?'; // или любой другой CORS-прокси
-
+// Saavn через corsproxy
 export async function saavnSearch(term) {
+  const targetUrl = `https://saavn.dev/api/search/songs?query=${q(term)}&limit=15`;
+  // Если есть ключ corsproxy — используем его
+  if (cfg.corsKey) {
+    try {
+      const url = corsUrl(targetUrl);
+      const d = await json(url, { signal: AbortSignal.timeout(7000) });
+      const results = d.data?.results || d.data || [];
+      const list = results.map(saavn).filter(t => t.audioUrl);
+      console.log(`Saavn: найдено ${list.length} треков`);
+      return list;
+    } catch (e) {
+      console.warn('Saavn via proxy failed:', e);
+    }
+  }
+  // Пробуем прямой запрос (на случай если CORS разрешён)
   try {
-    const url = `${SAAVN_PROXY}${encodeURIComponent(`https://saavn.dev/api/search/songs?query=${q(term)}&limit=15`)}`;
-    const d = await json(url, { signal: AbortSignal.timeout(7000) });
+    const d = await json(targetUrl, { signal: AbortSignal.timeout(7000) });
     const results = d.data?.results || d.data || [];
     return results.map(saavn).filter(t => t.audioUrl);
   } catch (e) {
-    console.warn('Saavn failed:', e);
-    return [];
+    console.warn('Saavn direct failed:', e);
   }
+  return [];
 }
 
 // ========== Piped API (YouTube Music, полные треки) ==========
@@ -228,10 +247,21 @@ const piped = (r, videoId) => make({
   audioUrl: '', // заполнится после вызова pipedAudio
 });
 
+// Piped через corsproxy
 async function pipedFetch(path) {
   for (const base of PIPED_INSTANCES) {
+    const targetUrl = `${base}${path}`;
+    // Если есть ключ — идём через прокси
+    if (cfg.corsKey) {
+      try {
+        const url = corsUrl(targetUrl);
+        const r = await fetch(url, { signal: AbortSignal.timeout(7000) });
+        if (r.ok) return await r.json();
+      } catch {}
+    }
+    // Пробуем напрямую
     try {
-      const r = await fetch(`${base}${path}`, { signal: AbortSignal.timeout(7000) });
+      const r = await fetch(targetUrl, { signal: AbortSignal.timeout(7000) });
       if (r.ok) return await r.json();
     } catch {}
   }
@@ -266,6 +296,10 @@ export async function pipedAudio(videoId) {
 // ========== Поиск полных версий: Saavn → Piped → Audius ==========
 // полная версия трека из каталога: только точное совпадение, чтобы не подсунуть чужой кавер
 export async function findFull(t) {
+  if (!cfg.corsKey) {
+    console.log('[findFull] Нет corsKey — пропускаю поиск полных треков');
+    return null;
+  }
   const query = `${t.artist} ${t.title}`;
   const norm = s => (s || '').toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, '');
   const log = (msg) => {
