@@ -233,75 +233,50 @@ export async function saavnSearch(term) {
   return [];
 }
 
-// ========== Piped API (YouTube Music, полные треки) ==========
-// Несколько инстансов на случай падения
-const PIPED_INSTANCES = [
-  'https://pipedapi.kavin.rocks',
-  'https://pipedapi.adminforge.de',
-  'https://pipedapi.in.projectsegfau.lt',
+// ========== Invidious API (YouTube, полные треки) ==========
+const INVIDIOUS_INSTANCES = [
+  'https://vid.puffyan.us',
+  'https://invidious.snopyta.org',
+  'https://yewtu.be',
+  'https://inv.riverside.rocks',
 ];
 
-const piped = (r, videoId) => make({
-  title: r.title || r.name,
-  artist: r.uploaderName || r.uploader || 'Неизвестный исполнитель',
-  album: '',
-  genre: '',
-  duration: r.duration || 0,
-  coverUrl: r.thumbnail || '',
-  source: 'piped',
-  pipedVideoId: videoId,
-  audioUrl: '', // заполнится после вызова pipedAudio
-});
-
-// Piped через corsproxy
-async function pipedFetch(path) {
-  for (const base of PIPED_INSTANCES) {
-    const targetUrl = `${base}${path}`;
-    
-    // Если есть ключ — через прокси
-    if (cfg.corsKey) {
-      try {
-        const url = corsUrl(targetUrl);
-        const r = await fetch(url, { signal: AbortSignal.timeout(7000) });
-        if (r.ok) return await r.json();
-      } catch {}
-    }
-    
-    // Прямой запрос
+async function invidiousFetch(path) {
+  for (const base of INVIDIOUS_INSTANCES) {
     try {
-      const r = await fetch(targetUrl, { signal: AbortSignal.timeout(7000) });
+      const url = cfg.corsKey ? corsUrl(`${base}${path}`) : `${base}${path}`;
+      const r = await fetch(url, { signal: AbortSignal.timeout(7000) });
       if (r.ok) return await r.json();
     } catch {}
   }
-  throw new Error('piped down');
+  throw new Error('invidious down');
 }
 
-export async function pipedSearch(term) {
+export async function invidiousSearch(term) {
   try {
-    const d = await pipedFetch(`/search?q=${q(term)}&filter=music_songs`);
-    return (d.items || []).map(r => {
-      const videoId = r.url?.replace('/watch?v=', '') || r.videoId;
-      return piped(r, videoId);
-    }).filter(t => t.pipedVideoId);
+    const d = await invidiousFetch(`/api/v1/search?q=${q(term)}&type=video`);
+    return (d || []).filter(r => r.type === 'video' && r.lengthSeconds < 600).map(r => ({
+      title: r.title,
+      artist: r.author,
+      duration: r.lengthSeconds,
+      coverUrl: r.videoThumbnails?.[0]?.url || '',
+      source: 'invidious',
+      invidiousVideoId: r.videoId,
+      audioUrl: '', // заполнится после invidiousAudio
+    }));
   } catch { return []; }
 }
 
-// получить прямую ссылку на аудио из Piped
-export async function pipedAudio(videoId) {
+export async function invidiousAudio(videoId) {
   try {
-    const d = await pipedFetch(`/streams/${videoId}`);
-    // audioStreams — массив {url, format, quality, codec}
-    const streams = d.audioStreams || [];
-    // предпочитаем m4a 128kbps (хорошее качество, маленький размер)
-    const best = streams.find(s => s.format === 'M4A' && s.quality === '128kbps')
-      || streams.find(s => s.format === 'M4A')
-      || streams.find(s => s.quality === '128kbps')
-      || streams[0];
+    const d = await invidiousFetch(`/api/v1/videos/${videoId}`);
+    const streams = d.adaptiveFormats?.filter(f => f.type?.includes('audio')) || [];
+    const best = streams.find(s => s.bitrate > 120000) || streams[0];
     return best?.url || null;
   } catch { return null; }
 }
 
-// ========== Поиск полных версий: Saavn → Piped → Audius ==========
+// ========== Поиск полных версий: Saavn → Invidious → Audius ==========
 // полная версия трека из каталога: только точное совпадение, чтобы не подсунуть чужой кавер
 export async function findFull(t) {
   const query = `${t.artist} ${t.title}`;
@@ -325,28 +300,28 @@ export async function findFull(t) {
     console.warn('[findFull] Saavn ошибка:', e);
   }
 
-  // 2. Piped — через твой corsKey
-  console.log(`[findFull] Ищу Piped: "${query}"`);
+  // 2. Invidious (YouTube) — огромная библиотека, включая русскую музыку
+  console.log(`[findFull] Ищу Invidious: "${query}"`);
   try {
-    const list = await pipedSearch(query);
-    console.log(`[findFull] Piped: найдено ${list.length} треков`);
+    const list = await invidiousSearch(query);
+    console.log(`[findFull] Invidious: найдено ${list.length} треков`);
     if (list.length) {
       const hit = list.find(x => norm(x.title) === norm(t.title) && norm(x.artist) === norm(t.artist));
       if (hit) {
-        const url = await pipedAudio(hit.pipedVideoId);
-        if (url) { console.log('[findFull] Piped: точное совпадение ✓'); return { ...hit, audioUrl: url, duration: hit.duration || t.duration }; }
+        const url = await invidiousAudio(hit.invidiousVideoId);
+        if (url) { console.log('[findFull] Invidious: точное совпадение ✓'); return { ...hit, audioUrl: url, duration: hit.duration || t.duration }; }
       }
       const close = list.find(x => norm(x.title).includes(norm(t.title)));
       if (close) {
-        const url = await pipedAudio(close.pipedVideoId);
-        if (url) { console.log('[findFull] Piped: близкое совпадение'); return { ...close, audioUrl: url, duration: close.duration || t.duration }; }
+        const url = await invidiousAudio(close.invidiousVideoId);
+        if (url) { console.log('[findFull] Invidious: близкое совпадение'); return { ...close, audioUrl: url, duration: close.duration || t.duration }; }
       }
-      console.log('[findFull] Piped: нет совпадений');
+      console.log('[findFull] Invidious: нет совпадений');
     } else {
-      console.log('[findFull] Piped: пусто');
+      console.log('[findFull] Invidious: пусто');
     }
   } catch (e) {
-    console.warn('[findFull] Piped ошибка:', e);
+    console.warn('[findFull] Invidious ошибка:', e);
   }
 
   // 3. Audius
