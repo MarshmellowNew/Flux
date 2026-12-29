@@ -94,14 +94,14 @@ export class AudioEngine extends EventTarget {
         saavnId: full.saavnId,
         audioUrl: full.audioUrl,
         duration: full.duration || t.duration,
-      });
-    } else if (full.source === 'piped') {
+      });    
+    } else if (full.source === 'invidious') {
       Object.assign(t, {
-        source: 'piped',
-        pipedVideoId: full.pipedVideoId,
+        source: 'invidious',
+        invidiousVideoId: full.invidiousVideoId,
         audioUrl: full.audioUrl,
         duration: full.duration || t.duration,
-      });
+      });    
     } else if (full.source === 'audius') {
       Object.assign(t, {
         source: 'audius',

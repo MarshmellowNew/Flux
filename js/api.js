@@ -350,25 +350,28 @@ export async function findFull(t) {
     console.warn('[findFull] Saavn ошибка:', e);
   }
 
-  // 3. Piped (YouTube Music)
-  console.log(`[findFull] Ищу Piped: "${query}"`);
+  // 3. Invidious (YouTube)
+  console.log(`[findFull] Ищу Invidious: "${query}"`);
   try {
-    const list = await pipedSearch(query);
-    console.log(`[findFull] Piped: найдено ${list.length} треков`);
+    const list = await invidiousSearch(query);
+    console.log(`[findFull] Invidious: найдено ${list.length} треков`);
     if (list.length) {
       const hit = list.find(x => norm(x.title) === norm(t.title) && norm(x.artist) === norm(t.artist));
       if (hit) {
-        const url = await pipedAudio(hit.pipedVideoId);
-        if (url) { console.log('[findFull] Piped: точное совпадение ✓'); return { ...hit, audioUrl: url, duration: hit.duration || t.duration }; }
+        const url = await invidiousAudio(hit.invidiousVideoId);
+        if (url) { console.log('[findFull] Invidious: точное совпадение ✓'); return { ...hit, audioUrl: url, duration: hit.duration || t.duration }; }
       }
       const close = list.find(x => norm(x.title).includes(norm(t.title)));
       if (close) {
-        const url = await pipedAudio(close.pipedVideoId);
-        if (url) { console.log('[findFull] Piped: близкое совпадение'); return { ...close, audioUrl: url, duration: close.duration || t.duration }; }
+        const url = await invidiousAudio(close.invidiousVideoId);
+        if (url) { console.log('[findFull] Invidious: близкое совпадение'); return { ...close, audioUrl: url, duration: close.duration || t.duration }; }
       }
+      console.log('[findFull] Invidious: нет совпадений');
+    } else {
+      console.log('[findFull] Invidious: пусто');
     }
   } catch (e) {
-    console.warn('[findFull] Piped ошибка:', e);
+    console.warn('[findFull] Invidious ошибка:', e);
   }
 
   // 4. Audius

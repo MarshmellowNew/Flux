@@ -140,7 +140,7 @@ views.settings = async () => ` <h1>Настройки</h1>
         <div class="row" style="flex-wrap:wrap;gap:8px">
           <span class="pill ${api.cfg.scClientId ? 'on' : ''}">✓ SoundCloud</span>
           <span class="pill ${api.cfg.corsKey ? 'on' : ''}">✓ JioSaavn (через прокси)</span>
-          <span class="pill on">✓ Piped</span>
+          <span class="pill on">✓ Invidious (YouTube)</span>
           <span class="pill on">✓ Audius</span>
         </div>
         <p class="small dim">Зелёная галочка = ключ введён. Piped и Audius работают без ключа.</p>
@@ -371,7 +371,7 @@ async function search() {
     .sort((x, y) => nameScore(query, y.name) - nameScore(query, x.name) || y.fans - x.fans).slice(0, cat === 'artists' ? 12 : 3);
   const people = found.map(x => `<div class="track"><button class="main" data-act="artist" data-name="${esc(x.name)}"><img class="thumb round-thumb" src="${esc(x.picture || NOCOVER)}" alt=""><span><span class="t clip">${esc(x.name)}</span><span class="s clip small dim">Исполнитель</span></span></button>${icon('chev')}</div>`).join('');
   if (!all.length && !found.length) { el.innerHTML = empty([a, i, p].every(r => r.status === 'rejected') ? 'Сервисы поиска не отвечают.' : 'Ничего не найдено.'); return; }
-  if (cat === 'all') el.innerHTML = `${people}${mine.length ? `<h2>На вашем сервере</h2>${rows(mine)}` : ''}${catalog.length ? `<h2>Каталог</h2>${rows(catalog.slice(0, 30))}` : ''}${full.length ? `<h2>Полные треки на Audius</h2>${rows(full.slice(0, 15))}` : ''}`;
+  if (cat === 'all') el.innerHTML = `${people}${mine.length ? `<h2>На вашем сервере</h2>${rows(mine)}` : ''}${catalog.length ? `<h2>Каталог</h2>${rows(catalog.slice(0, 30))}` : ''}${full.length ? `<h2>Полные треки</h2>${rows(full.slice(0, 15))}` : ''}`;
   else if (cat === 'artists') el.innerHTML = people || empty('Такого исполнителя не нашлось.');
   else {
     const albums = [...new Map(all.filter(t => t.album).map(t => [t.album, t])).values()];
@@ -819,7 +819,7 @@ const SOURCES = {
   soundcloud: 'SoundCloud, полный трек',
   audius: 'Audius, полный трек',
   saavn: 'JioSaavn, полный трек (до 320kbps)',
-  piped: 'YouTube Music через Piped, полный трек',
+  invidious: 'YouTube через Invidious, полный трек',
   navidrome: 'Ваш сервер Navidrome',
   local: 'Файл на этом устройстве',
 };
