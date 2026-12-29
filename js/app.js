@@ -138,10 +138,12 @@ views.settings = async () => ` <h1>Настройки</h1>
         <label><b>${label}</b></label>
         <p class="small dim">${hint}</p>
         <div class="row" style="flex-wrap:wrap;gap:8px">
-          <span class="pill on">✓ JioSaavn</span>
+          <span class="pill ${api.cfg.scClientId ? 'on' : ''}">✓ SoundCloud</span>
+          <span class="pill ${api.cfg.corsKey ? 'on' : ''}">✓ JioSaavn (через прокси)</span>
           <span class="pill on">✓ Piped</span>
           <span class="pill on">✓ Audius</span>
         </div>
+        <p class="small dim">Зелёная галочка = ключ введён. Piped и Audius работают без ключа.</p>
       </div>`;
     }
     return `<div class="glass keybox">
@@ -814,6 +816,7 @@ function trackMenu() {
 }
 const SOURCES = {
   preview: 'Отрывок 30 секунд (Deezer или iTunes)',
+  soundcloud: 'SoundCloud, полный трек',
   audius: 'Audius, полный трек',
   saavn: 'JioSaavn, полный трек (до 320kbps)',
   piped: 'YouTube Music через Piped, полный трек',
@@ -896,7 +899,8 @@ async function wantedTracks() {
   return out;
 }
 const KEYS = [
-  ['sources', 'Источники полных треков', 'JioSaavn, Piped (YouTube Music), Audius работают автоматически без ключей', '', null],
+  ['sources', 'Источники полных треков', 'SoundCloud, JioSaavn, Piped (YouTube Music), Audius работают автоматически', '', null],
+  ['scClientId', 'SoundCloud client_id', 'Ключ для доступа к полным трекам SoundCloud. Как получить — см. README.', '', null],
   ['lastfmKey', 'Last.fm API key', 'Похожие треки в «Моей волне». 32 символа.', 'https://www.last.fm/api/account/create', /^[0-9a-f]{32}$/i],
   ['ytKey', 'YouTube Data API key', 'Клипы. Начинается с AIza.', 'https://console.cloud.google.com/apis/library/youtube.googleapis.com', /^AIza[\w-]{35}$/],
   ['corsKey', 'corsproxy.io key', 'Необязательно: запросы к Deezer пойдут через прокси. Добавьте домен сайта в кабинете corsproxy.', 'https://corsproxy.io/docs/get-api-key/', null],

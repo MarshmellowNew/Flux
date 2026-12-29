@@ -81,7 +81,14 @@ export class AudioEngine extends EventTarget {
     if (!full || !full.audioUrl) return;
 
     // Применяем найденный источник
-    if (full.source === 'saavn') {
+    if (full.source === 'soundcloud') {
+      Object.assign(t, {
+        source: 'soundcloud',
+        soundcloudId: full.soundcloudId,
+        audioUrl: full.audioUrl,
+        duration: full.duration || t.duration,
+      });
+    } else if (full.source === 'saavn') {
       Object.assign(t, {
         source: 'saavn',
         saavnId: full.saavnId,

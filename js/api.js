@@ -1,6 +1,17 @@
 // Все внешние сервисы. CORS-прокси не нужен: iTunes и Deezer отвечают по JSONP.
 // + JioSaavn (полные треки до 320kbps) и Piped/YouTube Music (полные треки)
-export const cfg = { audiusKey: '', lastfmKey: '', ytKey: '', corsKey: '', navUrl: '', navUser: '', navPass: '', sharedUrl: '', sharedSecret: '' };
+export const cfg = { 
+  audiusKey: '', 
+  lastfmKey: '', 
+  ytKey: '', 
+  corsKey: '', 
+  navUrl: '', 
+  navUser: '', 
+  navPass: '', 
+  sharedUrl: '', 
+  sharedSecret: '',
+  scClientId: '' // SoundCloud client_id — вводится в настройках
+};
 export const slug = (a, t) => `${a}-${t}`.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
 const norm = s => (s || '').toLowerCase().replace(/(.?)|[.?]|feat..*$/g, '').replace(/[^\p{L}\p{N}]+/gu, '');
 import { nameScore } from './rank.js';
@@ -167,6 +178,38 @@ const auList = async path => (await json(`${AUDIUS}${path}${path.includes('?') ?
 export const audiusSearch = term => auList(`/tracks/search?query=${q(term)}`);
 export const audiusTrending = genre => auList(`/tracks/trending?limit=25${genre ? `&genre=${q(genre)}` : ''}`);
 
+// ========== SoundCloud API (полные треки) ==========
+const SC = 'https://api-v2.soundcloud.com';
+
+const sc = r => make({
+  title: r.title,
+  artist: r.user?.username || 'Неизвестный исполнитель',
+  album: '',
+  genre: r.genre || '',
+  duration: Math.round(r.duration / 1000),
+  coverUrl: r.artwork_url?.replace('-large', '-t500x500') || '',
+  source: 'soundcloud',
+  soundcloudId: r.id,
+  audioUrl: `${SC}/tracks/${r.id}/stream?client_id=${cfg.scClientId}`,
+});
+
+export async function soundcloudSearch(term) {
+  if (!cfg.scClientId) {
+    console.warn('[SoundCloud] Нет client_id — пропуск');
+    return [];
+  }
+  try {
+    const url = `${SC}/search?q=${q(term)}&client_id=${cfg.scClientId}&limit=20`;
+    const d = await json(url);
+    return (d.collection || [])
+      .filter(r => r.streamable && r.policy !== 'BLOCK' && r.duration > 30000)
+      .map(sc);
+  } catch (e) {
+    console.warn('SoundCloud failed:', e);
+    return [];
+  }
+}
+
 // ========== JioSaavn API (полные треки до 320kbps, без CORS) ==========
 const SAAVN_INSTANCES = [
   'https://saavn.dev/api',
@@ -204,30 +247,25 @@ const saavn = r => {
 export async function saavnSearch(term) {
   const targetUrl = `https://saavn.dev/api/search/songs?query=${q(term)}&limit=15`;
   
-  // Если есть ключ — через прокси
+  // Если есть ключ corsproxy — через прокси
   if (cfg.corsKey) {
     try {
       const url = corsUrl(targetUrl);
-      console.log('[saavnSearch] Запрос через прокси:', url);
       const d = await json(url, { signal: AbortSignal.timeout(7000) });
-      console.log('[saavnSearch] Ответ:', JSON.stringify(d).slice(0, 200));
       const results = d.data?.results || d.data || [];
-      const list = results.map(saavn).filter(t => t.audioUrl);
-      console.log(`[saavnSearch] Обработано ${list.length} треков`);
-      return list;
+      return results.map(saavn).filter(t => t.audioUrl);
     } catch (e) {
-      console.warn('[saavnSearch] Прокси ошибка:', e);
+      console.warn('Saavn via proxy failed:', e);
     }
   }
   
-  // Прямой запрос (на случай если CORS разрешён)
+  // Пробуем прямой запрос
   try {
-    console.log('[saavnSearch] Прямой запрос:', targetUrl);
     const d = await json(targetUrl, { signal: AbortSignal.timeout(7000) });
     const results = d.data?.results || d.data || [];
     return results.map(saavn).filter(t => t.audioUrl);
   } catch (e) {
-    console.warn('[saavnSearch] Прямой запрос ошибка:', e);
+    console.warn('Saavn direct failed:', e);
   }
   
   return [];
@@ -282,7 +320,22 @@ export async function findFull(t) {
   const query = `${t.artist} ${t.title}`;
   const norm = s => (s || '').toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, '');
 
-  // 1. JioSaavn — через твой corsKey
+  // 1. SoundCloud — много русской музыки, полные треки
+  console.log(`[findFull] Ищу SoundCloud: "${query}"`);
+  try {
+    const list = await soundcloudSearch(query);
+    console.log(`[findFull] SoundCloud: найдено ${list.length} треков`);
+    if (list.length) {
+      const hit = list.find(x => norm(x.title) === norm(t.title) && norm(x.artist) === norm(t.artist));
+      if (hit) { console.log('[findFull] SoundCloud: точное совпадение ✓'); return hit; }
+      const close = list.find(x => norm(x.title).includes(norm(t.title)) || norm(t.title).includes(norm(x.title)));
+      if (close) { console.log('[findFull] SoundCloud: близкое совпадение'); return close; }
+    }
+  } catch (e) {
+    console.warn('[findFull] SoundCloud ошибка:', e);
+  }
+
+  // 2. JioSaavn
   console.log(`[findFull] Ищу Saavn: "${query}"`);
   try {
     const list = await saavnSearch(query);
@@ -292,39 +345,33 @@ export async function findFull(t) {
       if (hit && hit.audioUrl) { console.log('[findFull] Saavn: точное совпадение ✓'); return hit; }
       const close = list.find(x => norm(x.title).includes(norm(t.title)) || norm(t.title).includes(norm(x.title)));
       if (close && close.audioUrl) { console.log('[findFull] Saavn: близкое совпадение'); return close; }
-      console.log('[findFull] Saavn: нет совпадений');
-    } else {
-      console.log('[findFull] Saavn: пусто');
     }
   } catch (e) {
     console.warn('[findFull] Saavn ошибка:', e);
   }
 
-  // 2. Invidious (YouTube) — огромная библиотека, включая русскую музыку
-  console.log(`[findFull] Ищу Invidious: "${query}"`);
+  // 3. Piped (YouTube Music)
+  console.log(`[findFull] Ищу Piped: "${query}"`);
   try {
-    const list = await invidiousSearch(query);
-    console.log(`[findFull] Invidious: найдено ${list.length} треков`);
+    const list = await pipedSearch(query);
+    console.log(`[findFull] Piped: найдено ${list.length} треков`);
     if (list.length) {
       const hit = list.find(x => norm(x.title) === norm(t.title) && norm(x.artist) === norm(t.artist));
       if (hit) {
-        const url = await invidiousAudio(hit.invidiousVideoId);
-        if (url) { console.log('[findFull] Invidious: точное совпадение ✓'); return { ...hit, audioUrl: url, duration: hit.duration || t.duration }; }
+        const url = await pipedAudio(hit.pipedVideoId);
+        if (url) { console.log('[findFull] Piped: точное совпадение ✓'); return { ...hit, audioUrl: url, duration: hit.duration || t.duration }; }
       }
       const close = list.find(x => norm(x.title).includes(norm(t.title)));
       if (close) {
-        const url = await invidiousAudio(close.invidiousVideoId);
-        if (url) { console.log('[findFull] Invidious: близкое совпадение'); return { ...close, audioUrl: url, duration: close.duration || t.duration }; }
+        const url = await pipedAudio(close.pipedVideoId);
+        if (url) { console.log('[findFull] Piped: близкое совпадение'); return { ...close, audioUrl: url, duration: close.duration || t.duration }; }
       }
-      console.log('[findFull] Invidious: нет совпадений');
-    } else {
-      console.log('[findFull] Invidious: пусто');
     }
   } catch (e) {
-    console.warn('[findFull] Invidious ошибка:', e);
+    console.warn('[findFull] Piped ошибка:', e);
   }
 
-  // 3. Audius
+  // 4. Audius
   console.log(`[findFull] Ищу Audius: "${query}"`);
   try {
     const list = await audiusSearch(query);
@@ -332,9 +379,6 @@ export async function findFull(t) {
     if (list.length) {
       const hit = list.find(x => norm(x.title) === norm(t.title) && norm(x.artist) === norm(t.artist));
       if (hit) { console.log('[findFull] Audius: точное совпадение ✓'); return hit; }
-      console.log('[findFull] Audius: нет совпадений');
-    } else {
-      console.log('[findFull] Audius: пусто');
     }
   } catch (e) {
     console.warn('[findFull] Audius ошибка:', e);
